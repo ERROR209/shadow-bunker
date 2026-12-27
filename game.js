@@ -2619,3 +2619,59 @@ if (document.readyState === 'loading') { window.addEventListener('DOMContentLoad
   setTimeout(applySavedPositions, 500);
 })();
 // sb09_hud_layout_v2_fixed
+
+
+// BUNKERFX_AUTO_HOOK
+(function(){
+  if (!window.THREE || !window.BunkerFX) return;
+  const origRender = THREE.WebGLRenderer.prototype.render;
+  let patchedScene = null;
+  let dust = null;
+  let lastT = 0;
+
+  THREE.WebGLRenderer.prototype.render = function(scene, camera) {
+    if (this.toneMapping !== undefined) {
+      this.toneMapping = THREE.ACESFilmicToneMapping;
+      this.toneMappingExposure = 1.25;
+    }
+    if (scene && scene.isScene && scene !== patchedScene) {
+      patchedScene = scene;
+      const wallMat = BunkerFX.makePBRMaterial({ baseHex: "#2a323d", stainHex: "#0b0f14", seed: 3, roughness: 0.78, metalness: 0.3, bumpScale: 0.09 });
+      const floorMat = BunkerFX.makePBRMaterial({ baseHex: "#1c2229", stainHex: "#07090c", seed: 9, roughness: 0.55, metalness: 0.35, bumpScale: 0.08 });
+      floorMat.map.repeat.set(14, 14);
+      floorMat.bumpMap.repeat.set(14, 14);
+      floorMat.roughnessMap.repeat.set(14, 14);
+
+      scene.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const p = obj.geometry && obj.geometry.parameters;
+        if (p && p.width > 20 && p.depth > 20 && (p.height || 0) < 2) {
+          obj.material = floorMat;
+          obj.receiveShadow = true;
+        } else if (p && (p.height || 0) >= 2.5 && (p.width > 4 || p.depth > 4)) {
+          obj.material = wallMat;
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
+
+      if (!scene.fog) scene.fog = new THREE.FogExp2(0x090d14, 0.028);
+      if (!scene.children.some(c => c.isAmbientLight)) {
+        scene.add(new THREE.AmbientLight(0x64748b, 0.55));
+      }
+      dust = BunkerFX.createDustParticles(scene, 240, 34);
+    }
+
+    if (camera && camera.parent && !camera.userData.fxCone) {
+      camera.userData.fxCone = true;
+      BunkerFX.attachFlashlightCone(camera, { length: 10, radius: 2.2, opacity: 0.11, y: -0.25, offsetZ: 0.2 });
+    }
+
+    if (dust) {
+      const now = performance.now() * 0.001;
+      if (now - lastT > 0.03) { dust.update(now, 34); lastT = now; }
+    }
+
+    return origRender.call(this, scene, camera);
+  };
+})();
