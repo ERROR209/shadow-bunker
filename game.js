@@ -2691,3 +2691,93 @@ if (document.readyState === 'loading') { window.addEventListener('DOMContentLoad
     return origRender.call(this, scene, camera);
   };
 })();
+
+// BUNKERFX_GAME3D_PATCH
+(function() {
+  if (!window.Game3D || !window.BunkerFX || !window.THREE) return;
+  const origAnimate = Game3D.prototype.animate;
+  if (!origAnimate || origAnimate._bunkerFxWrapped) return;
+
+  function applyBunkerFX(game) {
+    if (!game || !game.scene || !game.renderer || game._fxApplied) return;
+    game._fxApplied = true;
+
+    game.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    game.renderer.toneMappingExposure = 1.25;
+    if (game.renderer.shadowMap) {
+      game.renderer.shadowMap.enabled = true;
+      game.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
+
+    const wallTex = BunkerFX.makeConcreteTextures("#3b4654", "#090d12", 5);
+    wallTex.map.repeat.set(2, 1);
+    wallTex.bumpMap.repeat.set(2, 1);
+    wallTex.roughnessMap.repeat.set(2, 1);
+
+    const floorTex = BunkerFX.makeConcreteTextures("#202833", "#05070a", 12);
+    floorTex.map.repeat.set(16, 16);
+    floorTex.bumpMap.repeat.set(16, 16);
+    floorTex.roughnessMap.repeat.set(16, 16);
+
+    if (game.mapGroup) {
+      game.mapGroup.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          if (!m || !m.isMeshStandardMaterial) return;
+          const p = obj.geometry && obj.geometry.parameters;
+          if (p && p.width > 20 && p.depth > 20 && (p.height || 0) < 1.5) {
+            m.map = floorTex.map;
+            m.bumpMap = floorTex.bumpMap;
+            m.bumpScale = 0.12;
+            m.roughnessMap = floorTex.roughnessMap;
+            m.roughness = 0.58;
+            m.metalness = 0.35;
+            obj.receiveShadow = true;
+          } else if (p && (p.height || 0) >= 2) {
+            m.bumpMap = wallTex.bumpMap;
+            m.bumpScale = 0.1;
+            m.roughnessMap = wallTex.roughnessMap;
+            m.roughness = 0.68;
+            m.metalness = 0.25;
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+          }
+          m.needsUpdate = true;
+        });
+      });
+    }
+
+    if (game.camera && !game.camera.userData.fxCone) {
+      game.camera.userData.fxCone = true;
+      BunkerFX.attachFlashlightCone(game.camera, {
+        length: 13,
+        radius: 2.8,
+        opacity: 0.12,
+        y: -0.18,
+        offsetZ: 0.35
+      });
+    }
+
+    if (game.hemiLight && game.hemiLight.intensity < 0.35) {
+      game.hemiLight.intensity = 0.38;
+    }
+
+    game._dustFX = BunkerFX.createDustParticles(game.scene, 320, 35);
+    game._lastFxTime = 0;
+  }
+
+  Game3D.prototype.animate = function() {
+    applyBunkerFX(this);
+    const res = origAnimate.apply(this, arguments);
+    if (this._dustFX) {
+      const now = performance.now() * 0.001;
+      if (now - (this._lastFxTime || 0) > 0.033) {
+        this._dustFX.update(now, 35);
+        this._lastFxTime = now;
+      }
+    }
+    return res;
+  };
+  Game3D.prototype.animate._bunkerFxWrapped = true;
+})();
