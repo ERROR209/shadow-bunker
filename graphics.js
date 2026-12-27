@@ -1,75 +1,83 @@
 const BunkerFX = {
-  makeConcreteTextures(baseHex = '#232931', stainHex = '#0c1015', seed = 1) {
+  makeConcreteTextures(baseHex = '#2a313b', stainHex = '#090d12', seed = 1) {
     const size = 256;
-    const colorCanvas = document.createElement('canvas');
-    const bumpCanvas = document.createElement('canvas');
-    const roughCanvas = document.createElement('canvas');
-    colorCanvas.width = bumpCanvas.width = roughCanvas.width = size;
-    colorCanvas.height = bumpCanvas.height = roughCanvas.height = size;
-    const cCtx = colorCanvas.getContext('2d'), bCtx = bumpCanvas.getContext('2d'), rCtx = roughCanvas.getContext('2d');
+    const cCan = document.createElement('canvas'), bCan = document.createElement('canvas'), rCan = document.createElement('canvas');
+    cCan.width = bCan.width = rCan.width = size;
+    cCan.height = bCan.height = rCan.height = size;
+    const cCtx = cCan.getContext('2d'), bCtx = bCan.getContext('2d'), rCtx = rCan.getContext('2d');
     let s = seed * 9301 + 49297;
     const rand = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+
     cCtx.fillStyle = baseHex; cCtx.fillRect(0, 0, size, size);
     bCtx.fillStyle = '#808080'; bCtx.fillRect(0, 0, size, size);
-    rCtx.fillStyle = '#c8c8c8'; rCtx.fillRect(0, 0, size, size);
-    for (let i = 0; i < 2400; i++) {
-      const x = rand() * size, y = rand() * size, r = 0.6 + rand() * 2.2, dark = rand() > 0.45;
-      cCtx.fillStyle = dark ? stainHex : 'rgba(255,255,255,0.06)';
-      cCtx.globalAlpha = 0.08 + rand() * 0.22; cCtx.fillRect(x, y, r, r);
-      const bVal = dark ? 75 : 185;
-      bCtx.fillStyle = `rgb(${bVal},${bVal},${bVal})`; bCtx.globalAlpha = 0.15; bCtx.fillRect(x, y, r, r);
+    rCtx.fillStyle = '#b8b8b8'; rCtx.fillRect(0, 0, size, size);
+
+    for (let i = 0; i < 3200; i++) {
+      const x = rand() * size, y = rand() * size, r = 0.8 + rand() * 2.6, dark = rand() > 0.45;
+      cCtx.fillStyle = dark ? stainHex : 'rgba(255,255,255,0.09)';
+      cCtx.globalAlpha = 0.1 + rand() * 0.25; cCtx.fillRect(x, y, r, r);
+      const bv = dark ? 60 : 195;
+      bCtx.fillStyle = `rgb(${bv},${bv},${bv})`; bCtx.globalAlpha = 0.2; bCtx.fillRect(x, y, r, r);
     }
-    for (let i = 0; i < 14; i++) {
-      const x = rand() * size, y = rand() * size, rad = 18 + rand() * 42;
-      const grad = rCtx.createRadialGradient(x, y, 2, x, y, rad);
-      grad.addColorStop(0, 'rgba(60,60,60,0.55)'); grad.addColorStop(1, 'rgba(200,200,200,0)');
-      rCtx.fillStyle = grad; rCtx.beginPath(); rCtx.arc(x, y, rad, 0, Math.PI * 2); rCtx.fill();
+
+    // Panel grid + rivets
+    cCtx.globalAlpha = 0.55; cCtx.strokeStyle = '#070a0f'; cCtx.lineWidth = 3;
+    bCtx.globalAlpha = 0.8; bCtx.strokeStyle = '#181818'; bCtx.lineWidth = 3;
+    for (let g = 0; g <= size; g += 128) {
+      cCtx.beginPath(); cCtx.moveTo(0, g); cCtx.lineTo(size, g); cCtx.moveTo(g, 0); cCtx.lineTo(g, size); cCtx.stroke();
+      bCtx.beginPath(); bCtx.moveTo(0, g); bCtx.lineTo(size, g); bCtx.moveTo(g, 0); bCtx.lineTo(g, size); bCtx.stroke();
     }
-    cCtx.globalAlpha = 0.35; cCtx.strokeStyle = stainHex; cCtx.lineWidth = 2;
-    bCtx.globalAlpha = 0.6; bCtx.strokeStyle = '#242424'; bCtx.lineWidth = 2;
-    for (let g = 0; g < size; g += 64) {
-      cCtx.beginPath(); cCtx.moveTo(0, g); cCtx.lineTo(size, g); cCtx.stroke();
-      bCtx.beginPath(); bCtx.moveTo(0, g); bCtx.lineTo(size, g); bCtx.stroke();
+    cCtx.fillStyle = '#64748b'; cCtx.globalAlpha = 0.7;
+    for (let x = 14; x < size; x += 128) {
+      for (let y = 14; y < size; y += 128) {
+        cCtx.beginPath(); cCtx.arc(x, y, 2.5, 0, Math.PI * 2); cCtx.fill();
+        cCtx.beginPath(); cCtx.arc(x + 100, y, 2.5, 0, Math.PI * 2); cCtx.fill();
+      }
     }
-    const prep = (canvas, isColor) => {
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2);
-      if (isColor && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
+
+    const prep = (can, isColor) => {
+      const t = new THREE.CanvasTexture(can);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(3, 3);
+      if (isColor && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+      return t;
     };
-    return { map: prep(colorCanvas, true), bumpMap: prep(bumpCanvas, false), roughnessMap: prep(roughCanvas, false) };
+    return { map: prep(cCan, true), bumpMap: prep(bCan, false), roughnessMap: prep(rCan, false) };
   },
   makePBRMaterial(opts = {}) {
-    const tex = this.makeConcreteTextures(opts.baseHex || '#242a32', opts.stainHex || '#0b0e13', opts.seed || 1);
+    const tex = this.makeConcreteTextures(opts.baseHex || '#2a313b', opts.stainHex || '#090d12', opts.seed || 1);
     return new THREE.MeshStandardMaterial({
-      color: opts.color || 0xffffff, map: tex.map, bumpMap: tex.bumpMap, bumpScale: opts.bumpScale ?? 0.06,
-      roughnessMap: tex.roughnessMap, roughness: opts.roughness ?? 0.85, metalness: opts.metalness ?? 0.25,
+      color: opts.color || 0xffffff,
+      map: tex.map, bumpMap: tex.bumpMap, bumpScale: opts.bumpScale ?? 0.14,
+      roughnessMap: tex.roughnessMap, roughness: opts.roughness ?? 0.65, metalness: opts.metalness ?? 0.42,
       emissive: opts.emissive ? new THREE.Color(opts.emissive) : new THREE.Color(0x000000),
       emissiveIntensity: opts.emissiveIntensity ?? 0
     });
   },
   attachFlashlightCone(parentGroup, opts = {}) {
-    const length = opts.length || 9.5, radius = opts.radius || 2.1;
-    const geo = new THREE.ConeGeometry(radius, length, 18, 1, true);
+    const length = opts.length || 14, radius = opts.radius || 3.1;
+    const geo = new THREE.ConeGeometry(radius, length, 24, 1, true);
     geo.rotateX(-Math.PI / 2); geo.translate(0, 0, -length / 2);
     const cone = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-      color: opts.color || 0xdbeafe, transparent: true, opacity: opts.opacity ?? 0.09,
+      color: opts.color || 0xbae6fd, transparent: true, opacity: opts.opacity ?? 0.16,
       blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
     }));
-    cone.position.set(0, opts.y ?? 1.45, -(opts.offsetZ ?? 0.4));
-    parentGroup.add(cone); return cone;
+    cone.position.set(0, opts.y ?? -0.15, -(opts.offsetZ ?? 0.5));
+    parentGroup.add(cone);
+    return cone;
   },
-  createDustParticles(scene, count = 260, bounds = 36) {
+  createDustParticles(scene, count = 420, bounds = 36) {
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       positions[i * 3] = (Math.random() - 0.5) * bounds * 2;
-      positions[i * 3 + 1] = 0.4 + Math.random() * 5.5;
+      positions[i * 3 + 1] = 0.3 + Math.random() * 6;
       positions[i * 3 + 2] = (Math.random() - 0.5) * bounds * 2;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const points = new THREE.Points(geo, new THREE.PointsMaterial({
-      color: 0xcbd5e1, size: 0.09, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false
+      color: 0xe2e8f0, size: 0.16, transparent: true, opacity: 0.72,
+      blending: THREE.AdditiveBlending, depthWrite: false
     }));
     scene.add(points);
     return {
@@ -78,9 +86,9 @@ const BunkerFX = {
         const arr = geo.attributes.position.array;
         for (let i = 0; i < count; i++) {
           const idx = i * 3;
-          arr[idx + 1] += Math.sin(time * 0.8 + i) * 0.0025;
-          arr[idx] += Math.cos(time * 0.35 + i) * 0.0018;
-          if (arr[idx + 1] > 6.2) arr[idx + 1] = 0.4;
+          arr[idx + 1] += Math.sin(time * 1.1 + i) * 0.004;
+          arr[idx] += Math.cos(time * 0.5 + i) * 0.003;
+          if (arr[idx + 1] > 6.5) arr[idx + 1] = 0.3;
           if (arr[idx] > boundsVal) arr[idx] = -boundsVal;
           if (arr[idx] < -boundsVal) arr[idx] = boundsVal;
         }

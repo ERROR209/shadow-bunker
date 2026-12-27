@@ -2621,55 +2621,71 @@ if (document.readyState === 'loading') { window.addEventListener('DOMContentLoad
 // sb09_hud_layout_v2_fixed
 
 
+
+
 // BUNKERFX_AUTO_HOOK
 (function(){
   if (!window.THREE || !window.BunkerFX) return;
   const origRender = THREE.WebGLRenderer.prototype.render;
-  let patchedScene = null;
-  let dust = null;
+  const patchedScenes = new WeakSet();
+  const upgradedMats = new WeakSet();
+  let dustMap = new WeakMap();
   let lastT = 0;
+
+  const wallTex = BunkerFX.makeConcreteTextures("#333c48", "#0a0e14", 4);
+  const floorTex = BunkerFX.makeConcreteTextures("#1d242d", "#06080b", 11);
+  floorTex.map.repeat.set(18, 18); floorTex.bumpMap.repeat.set(18, 18); floorTex.roughnessMap.repeat.set(18, 18);
+  wallTex.map.repeat.set(2, 1); wallTex.bumpMap.repeat.set(2, 1); wallTex.roughnessMap.repeat.set(2, 1);
 
   THREE.WebGLRenderer.prototype.render = function(scene, camera) {
     if (this.toneMapping !== undefined) {
       this.toneMapping = THREE.ACESFilmicToneMapping;
-      this.toneMappingExposure = 1.25;
+      this.toneMappingExposure = 1.35;
     }
-    if (scene && scene.isScene && scene !== patchedScene) {
-      patchedScene = scene;
-      const wallMat = BunkerFX.makePBRMaterial({ baseHex: "#2a323d", stainHex: "#0b0f14", seed: 3, roughness: 0.78, metalness: 0.3, bumpScale: 0.09 });
-      const floorMat = BunkerFX.makePBRMaterial({ baseHex: "#1c2229", stainHex: "#07090c", seed: 9, roughness: 0.55, metalness: 0.35, bumpScale: 0.08 });
-      floorMat.map.repeat.set(14, 14);
-      floorMat.bumpMap.repeat.set(14, 14);
-      floorMat.roughnessMap.repeat.set(14, 14);
+    if (scene && scene.isScene && !patchedScenes.has(scene)) {
+      patchedScenes.add(scene);
+      console.log("[BunkerFX] Scene upgraded");
+      scene.fog = new THREE.FogExp2(0x0b1018, 0.022);
+      const hemi = new THREE.HemisphereLight(0x60a5fa, 0x1e1b18, 0.65);
+      scene.add(hemi);
 
       scene.traverse((obj) => {
         if (!obj.isMesh || !obj.material) return;
-        const p = obj.geometry && obj.geometry.parameters;
-        if (p && p.width > 20 && p.depth > 20 && (p.height || 0) < 2) {
-          obj.material = floorMat;
-          obj.receiveShadow = true;
-        } else if (p && (p.height || 0) >= 2.5 && (p.width > 4 || p.depth > 4)) {
-          obj.material = wallMat;
-          obj.castShadow = true;
-          obj.receiveShadow = true;
-        }
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => {
+          if (!m || upgradedMats.has(m)) return;
+          upgradedMats.add(m);
+          if (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) {
+            const box = new THREE.Box3().setFromObject(obj);
+            const size = new THREE.Vector3();
+            box.getSize(size);
+            if (size.x > 18 && size.z > 18 && size.y < 1.5) {
+              m.map = floorTex.map; m.bumpMap = floorTex.bumpMap; m.bumpScale = 0.14;
+              m.roughnessMap = floorTex.roughnessMap; m.roughness = 0.55; m.metalness = 0.45;
+            } else if (size.y >= 2.2) {
+              m.map = wallTex.map; m.bumpMap = wallTex.bumpMap; m.bumpScale = 0.12;
+              m.roughnessMap = wallTex.roughnessMap; m.roughness = 0.72; m.metalness = 0.35;
+            }
+            if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.05) {
+              m.emissiveIntensity = Math.max(m.emissiveIntensity || 1, 1.8);
+            }
+            m.needsUpdate = true;
+          }
+        });
       });
 
-      if (!scene.fog) scene.fog = new THREE.FogExp2(0x090d14, 0.028);
-      if (!scene.children.some(c => c.isAmbientLight)) {
-        scene.add(new THREE.AmbientLight(0x64748b, 0.55));
-      }
-      dust = BunkerFX.createDustParticles(scene, 240, 34);
+      dustMap.set(scene, BunkerFX.createDustParticles(scene, 420, 36));
     }
 
-    if (camera && camera.parent && !camera.userData.fxCone) {
+    if (camera && !camera.userData.fxCone) {
       camera.userData.fxCone = true;
-      BunkerFX.attachFlashlightCone(camera, { length: 10, radius: 2.2, opacity: 0.11, y: -0.25, offsetZ: 0.2 });
+      BunkerFX.attachFlashlightCone(camera, { length: 14, radius: 3.1, opacity: 0.16, y: -0.18, offsetZ: 0.4 });
     }
 
+    const dust = scene && dustMap.get(scene);
     if (dust) {
       const now = performance.now() * 0.001;
-      if (now - lastT > 0.03) { dust.update(now, 34); lastT = now; }
+      if (now - lastT > 0.03) { dust.update(now, 36); lastT = now; }
     }
 
     return origRender.call(this, scene, camera);
